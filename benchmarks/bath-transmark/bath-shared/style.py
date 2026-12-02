@@ -11,8 +11,10 @@ dicts. Two label entry points cover the two callers:
 Canonical labels (true argument name uses hyphen: ``--no-fs``):
     BATH                      -> tab:red
     BATH --no-fs              -> tab:orange
+    BATH (non-frameshift-aware) -> tab:orange
     DUMMEST                   -> tab:green
     DUMMEST (more sensitive)  -> tab:blue
+    DUMMEST (less sensitive)  -> tab:cyan
     HMMER3                    -> tab:purple
     LAST                      -> tab:brown
 
@@ -25,9 +27,11 @@ import os
 
 TOOL_COLORS = {
     "DUMMEST (more sensitive)": "tab:blue",
+    "DUMMEST (less sensitive)": "tab:cyan",
     "DUMMEST": "tab:green",
     "BATH": "tab:red",
     "BATH (non-frameshift-aware)": "tab:orange",
+    "BATH --no-fs": "tab:orange",
     "HMMER3": "tab:purple",
     "LAST": "tab:brown",
 }
@@ -40,13 +44,14 @@ ALIASES = {
 
 # Filename basename substring rules -> canonical label. Order matters:
 # the first rule whose substrings are ALL present in the lowercased
-# basename wins, so the more specific "p002" rule must precede "dummer".
+# basename wins, so the specific "p002"/"p0001" rules must precede "dummer".
 # NOTE: "blast" contains "last" as a substring; there is currently no
 # blast rule and no blast inputs to step-last, so a bare "last" rule is
 # safe. If blast support is added later, add a blast rule BEFORE this
 # one (or anchor this rule to e.g. "last-" / "last_").
 PATH_RULES = (
     (("dummer", "p002"), "DUMMEST (more sensitive)"),
+    (("dummer", "p0001"), "DUMMEST (less sensitive)"),
     (("dummer",), "DUMMEST"),
     (("bath", "no-fs"), "BATH (non-frameshift-aware)"),
     (("bath",), "BATH"),
@@ -60,11 +65,12 @@ RUN_LABELS = {
     "hmmer": "HMMER3",
     "hmmer3": "HMMER3",
     "bath": "BATH",
-    "bath --no-fs": "BATH --no-fs",
-    "bath --nofs": "BATH --no-fs",
-    "bath_nofs": "BATH --no-fs",
-    "bath nofs": "BATH --no-fs",
+    "bath --no-fs": "BATH (non-frameshift-aware)",
+    "bath --nofs": "BATH (non-frameshift-aware)",
+    "bath_nofs": "BATH (non-frameshift-aware)",
+    "bath nofs": "BATH (non-frameshift-aware)",
     "dummer": "DUMMEST",
+    "dummer-fast": "DUMMEST (less sensitive)",
     "dummest": "DUMMEST",
     "last": "LAST",
     "lastal": "LAST",

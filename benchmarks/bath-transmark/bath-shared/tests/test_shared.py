@@ -112,8 +112,9 @@ class TestStyle(unittest.TestCase):
     def test_label_for_path(self):
         cases = {
             "dummer-fs-p002-analysis.xy": "DUMMEST (more sensitive)",
+            "dummer-fs-p0001-analysis.xy": "DUMMEST (less sensitive)",
             "dummer-fs-analysis.xy": "DUMMEST",
-            "bath-fs-no-fs-analysis.xy": "BATH --no-fs",
+            "bath-fs-no-fs-analysis.xy": "BATH (non-frameshift-aware)",
             "bath-fs-analysis.xy": "BATH",
             "x/hmmer_roc.xy": "HMMER3",
             "last-fs-analysis.xy": "LAST",
@@ -136,6 +137,10 @@ class TestStyle(unittest.TestCase):
         self.assertEqual(st.color_for_tool("BATH --no-fs"), "tab:orange")
         self.assertEqual(st.color_for_tool("dummer"), "tab:green")
         self.assertEqual(st.color_for_tool("DUMMEST"), "tab:green")
+        self.assertEqual(st.color_for_tool("DUMMEST (more sensitive)"),
+                         "tab:blue")
+        self.assertEqual(st.color_for_tool("DUMMEST (less sensitive)"),
+                         "tab:cyan")
         self.assertEqual(st.color_for_tool("LAST"), "tab:brown")
         self.assertEqual(st.color_for_tool("last"), "tab:brown")
         self.assertEqual(st.canonical_tool("BATH --nofs"), "BATH --no-fs")

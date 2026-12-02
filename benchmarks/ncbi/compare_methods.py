@@ -108,6 +108,8 @@ def main():
     parser.add_argument("--bath-no-fs-dir", default=None,
                         help="BATH --no-fs output directory (bathsearch without "
                              "--fs); adds a 'BATH --no-fs' tool column")
+    parser.add_argument("--dummer-fast-dir", default=None,
+                        help="Lite version of dummer")
     args = parser.parse_args()
 
     t = args.evalue
@@ -156,6 +158,18 @@ def main():
     sweep_bests.append((dn_label, dn_best))
     bp_inputs.append(
         (dn_label, [(e, s) for _, _, e, _, s in dn_hits]))
+
+
+    if args.dummer_fast_dir is not None:
+        dn1_hits, dn1_best = common.parse_dummer(os.path.join(args.dummer_fast_dir, "dummer_output.txt"), vocab)
+        dn1, dn1_pairs = _fams_pairs_at_threshold(dn1_hits, dn1_best, t)
+
+        dn1_label = label_for_run("dummer-fast")
+        tools.append((dn1_label, dn1, dn1_pairs))
+        sweep_bests.append((dn1_label, dn1_best))
+        bp_inputs.append(
+            (dn1_label, [(e, s) for _, _, e, _, s in dn1_hits]))
+
     all_fams = sorted(set().union(*(d for _, d, _ in tools)))
 
     # ── Summary ──
