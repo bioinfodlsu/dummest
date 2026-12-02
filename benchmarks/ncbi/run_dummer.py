@@ -52,21 +52,10 @@ def main() -> None:
                         help="Save debug FASTA to this path")
     parser.add_argument("--skip-dummest", dest="skip_dummer", action="store_true",
                         help="Only generate debug FASTA, skip dummest")
-    parser.add_argument("--target-db-mode", choices=["orf", "frame"],
-                        default="orf",
-                        help="MMseqs target construction in bin/dummest (default: orf; "
-                             "ORF-split via extractorfs + offsetalignment). 'frame' keeps "
-                             "the legacy full-frame 6-frame translation.")
     parser.add_argument("--target-db-pad", default=None,
-                        help="Existing MMseqs targetDB_pad prefix, legacy frame mode "
-                             "only (default: auto-cache in --cache-dir). Rejected with "
-                             "--target-db-mode orf: full-frame caches are not reused.")
-    parser.add_argument("--target-orf-db", default=None,
-                        help="Existing ORF-split target DB prefix (ORF mode only; "
-                             "requires --target-contig-db)")
-    parser.add_argument("--target-contig-db", default=None,
-                        help="Existing parent-contig nucleotide DB prefix (ORF mode "
-                             "only; pairs with --target-orf-db)")
+                        help="Existing MMseqs targetDB_pad prefix (requires "
+                             "--processing-type precomputed; default: auto-cache "
+                             "in --cache-dir)")
     args = parser.parse_args()
 
     if not os.path.exists(args.input):
@@ -116,55 +105,28 @@ def main() -> None:
         querydb = common.cached_querydb_prefix(args.msa)
         common.ensure_query_db(args.msa, querydb, args.cpu)
         cmd += ["--query-db", querydb]
-        cmd += ["--target-db-mode", args.target_db_mode]
-        if args.target_db_mode == "orf":
-            if args.target_db_pad:
-                sys.exit("--target-db-pad is a legacy full-frame cache and is not "
-                         "reused in ORF-split mode (the default). Drop the flag to "
-                         "auto-build the versioned ORF cache, pass "
-                         "--target-orf-db/--target-contig-db for an existing ORF "
-                         "pair, or select --target-db-mode frame.")
-            if args.target_orf_db or args.target_contig_db:
-                if not (args.target_orf_db and args.target_contig_db):
-                    sys.exit("--target-orf-db and --target-contig-db must be "
-                             "given together.")
-                cmd += ["--target-orf-db", args.target_orf_db,
-                        "--target-contig-db", args.target_contig_db]
-            elif use_cache:
-                pair_prefix = common.cached_orf_prefix(
-                    args.input, subsample, common.CACHE_DIR_DEFAULT)
-                try:
-                    orf_prefix, contig_prefix = common.ensure_cached_target_orfs(
-                        input_for_pipeline, pair_prefix, args.cpu)
-                    cmd += ["--target-orf-db", orf_prefix,
-                            "--target-contig-db", contig_prefix]
-                except Exception as exc:
-                    print(f"  Warning: ORF-split cache build failed ({exc}); "
-                          f"letting pipeline.py build it inline.",
-                          file=sys.stderr)
-        else:
-            if args.target_orf_db or args.target_contig_db:
-                sys.exit("--target-orf-db/--target-contig-db require "
-                         "--target-db-mode orf.")
-            if use_cache and not args.target_db_pad:
-                pad_prefix = common.cached_pad_prefix(
-                    args.input, subsample, common.CACHE_DIR_DEFAULT)
-                try:
-                    common.ensure_cached_target_pad(
-                        input_for_pipeline, pad_prefix, args.cpu)
-                    cmd += ["--target-db-pad", pad_prefix]
-                except Exception as exc:
-                    print(f"  Warning: targetDB_pad cache build failed ({exc}); "
-                          f"letting pipeline.py build it inline.",
-                          file=sys.stderr)
-            elif args.target_db_pad:
-                cmd += ["--target-db-pad", args.target_db_pad]
+        target_pad = args.target_db_pad
+        if not target_pad and use_cache:
+            pad_prefix = common.cached_pad_prefix(
+                args.input, subsample, common.CACHE_DIR_DEFAULT)
+            try:
+                target_pad = common.ensure_cached_target_pad(
+                    input_for_pipeline, pad_prefix, args.cpu)
+            except Exception as exc:
+                print(f"  Warning: targetDB_pad cache build failed ({exc}); "
+                      f"letting pipeline.py build it inline.",
+                      file=sys.stderr)
+        if target_pad:
+            cmd += ["--target-db-pad", target_pad,
+                    "--processing-type", "precomputed"]
     if args.prefilter_mode is not None:
         cmd += ["--prefilter-mode", str(args.prefilter_mode)]
     if args.output_fa:
         cmd += ["--output-fa", args.output_fa]
     if args.skip_dummer:
         cmd += ["--skip-dummest"]
+
+    cmd += ["--gapped-pvalue", "0.001"]
 
     dummer_out = os.path.join(args.outdir, "dummer_output.txt")
     t0 = time.time()

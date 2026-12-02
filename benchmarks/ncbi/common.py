@@ -126,25 +126,6 @@ def cached_pad_prefix(inpath: str, subsample: int | None,
     )
 
 
-# ORF-split cache tag. Bumped whenever the extractorfs parameters change so
-# stale caches from older parameter sets are never silently reused.
-ORF_CACHE_TAG = "orf20"
-
-
-def cached_orf_prefix(inpath: str, subsample: int | None,
-                      cache_dir: str) -> str:
-    """Versioned prefix for the cached ORF-split target pair.
-
-    The pair is <prefix>.contigDB (parent contigs, createdb --dbtype 2) and
-    <prefix>.orfDB (extractorfs output). Legacy full-frame _targetDB_pad
-    caches are intentionally not reused here.
-    """
-    return os.path.join(
-        cache_dir,
-        f"{_cache_stem(inpath)}.{_subset_tag(subsample)}_targetDB_{ORF_CACHE_TAG}",
-    )
-
-
 def _gpu_flag() -> str:
     """Mirror bin/dummest GPU default: 1 iff an NVIDIA GPU is usable."""
     try:
@@ -168,7 +149,14 @@ def _is_fresh(cache_file: str, src: str) -> bool:
 
 def _is_pad_fresh(prefix: str, src: str) -> bool:
     # MMseqs createdb emits a multi-file DB; .index is the reliable marker.
-    return _is_fresh(prefix + ".index", src) and os.path.exists(prefix)
+    # Also require the header index + dbtype so a partially-published pair
+    # (per-file os.replace) is never treated as fresh.
+    return (
+        _is_fresh(prefix + ".index", src)
+        and _is_fresh(prefix + "_h.index", src)
+        and _is_fresh(prefix + ".dbtype", src)
+        and os.path.exists(prefix)
+    )
 
 
 def ensure_subsample(inpath: str, subsample: int | None, cache_dir: str,
@@ -220,62 +208,6 @@ def ensure_subsample(inpath: str, subsample: int | None, cache_dir: str,
         )
     os.replace(tmp, dest)
     return dest, count_sequences(dest)
-
-
-def ensure_cached_target_orfs(prepped_fa: str, pair_prefix: str,
-                              cpu: int) -> tuple[str, str]:
-    """Build (or reuse) the cached ORF-split target pair for run_dummer.py.
-
-    Replicates bin/dummest's ORF-split build (createdb --dbtype 2 +
-    extractorfs ANY->STOP, min-length 20, table 1, 6 frames) so the caller
-    can pass --target-orf-db/--target-contig-db. Returns (orf_prefix,
-    contig_prefix). Legacy full-frame _targetDB_pad caches are never
-    consulted: the versioned pair name forces a clean rebuild.
-    """
-    contig_prefix = pair_prefix + ".contigDB"
-    orf_prefix = pair_prefix + ".orfDB"
-    os.makedirs(os.path.dirname(pair_prefix) or ".", exist_ok=True)
-    if (_is_pad_fresh(contig_prefix, prepped_fa)
-            and _is_pad_fresh(orf_prefix, prepped_fa)):
-        print(f"  Reusing cached ORF-split target pair: {orf_prefix}",
-              file=sys.stderr)
-        return orf_prefix, contig_prefix
-    print(f"  Building cached ORF-split target pair → {orf_prefix} ...",
-          file=sys.stderr)
-    tmp_prefix = pair_prefix + f".tmp.{os.getpid()}"
-    tmp_contig = tmp_prefix + ".contigDB"
-    tmp_orf = tmp_prefix + ".orfDB"
-    for f in glob.glob(tmp_prefix + "*"):
-        os.remove(f)
-    try:
-        # NOTE: no --gpu on createdb: a GPU-built nucl contigDB yields an
-        # empty extractorfs result (0 ORFs). Search keeps the GPU default.
-        subprocess.run(
-            ["mmseqs", "createdb", prepped_fa, tmp_contig,
-             "--dbtype", "2", "--threads", str(cpu)],
-            check=True, stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE, text=True,
-        )
-        subprocess.run(
-            ["mmseqs", "extractorfs", tmp_contig, tmp_orf,
-             "--translate", "1", "--min-length", "20",
-             "--orf-start-mode", "1",
-             "--contig-start-mode", "2", "--contig-end-mode", "2",
-             "--forward-frames", "1,2,3", "--reverse-frames", "1,2,3",
-             "--translation-table", "1",
-             "--threads", str(cpu)],
-            check=True, stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE, text=True,
-        )
-        for f in glob.glob(tmp_prefix + "*"):
-            os.replace(f, pair_prefix + f[len(tmp_prefix):])
-    finally:
-        for f in glob.glob(tmp_prefix + "*"):
-            try:
-                os.remove(f)
-            except OSError:
-                pass
-    return orf_prefix, contig_prefix
 
 
 def ensure_cached_target_pad(prepped_fa: str, pad_prefix: str,
