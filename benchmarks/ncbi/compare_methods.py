@@ -118,10 +118,8 @@ def main():
         os.path.join(args.hmmer_dir, "hmmsearch_tbl.txt"))
     bath_hits, bath_best = common.parse_bath_tbl(
         os.path.join(args.bath_dir, "bath_tbl.txt"))
-    vocab = ({fam for _, fam, _, _, _ in hmm_hits}
-             | {fam for _, fam, _, _, _ in bath_hits})
     dn_hits, dn_best = common.parse_dummer(
-        os.path.join(args.dummer_dir, "dummer_output.txt"), vocab)
+        os.path.join(args.dummer_dir, "dummer_output.txt"))
 
     hmm, hmm_pairs = _fams_pairs_at_threshold(hmm_hits, hmm_best, t)
     bath, bath_pairs = _fams_pairs_at_threshold(bath_hits, bath_best, t)
@@ -161,7 +159,8 @@ def main():
 
 
     if args.dummer_fast_dir is not None:
-        dn1_hits, dn1_best = common.parse_dummer(os.path.join(args.dummer_fast_dir, "dummer_output.txt"), vocab)
+        dn1_hits, dn1_best = common.parse_dummer(
+            os.path.join(args.dummer_fast_dir, "dummer_output.txt"))
         dn1, dn1_pairs = _fams_pairs_at_threshold(dn1_hits, dn1_best, t)
 
         dn1_label = label_for_run("dummer-fast")

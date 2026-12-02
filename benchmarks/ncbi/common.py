@@ -432,17 +432,12 @@ def parse_hmmer_dom(path: str) -> dict:
     return lens
 
 
-def parse_dummer(path: str, vocab=None):
+def parse_dummer(path: str):
     """Parse DUMMER output.
 
-    Each 'a score=' block is followed by two 's ' lines: the profile
-    (family) and the target read, usually in that order. *vocab* (model
-    names seen in hmmsearch/BATH outputs) disambiguates; falls back to
-    profile-first ordering for families only DUMMER found. Single-'s'-line
-    blocks have read None (family count kept, no pair).
+     Each 'a score=' block is followed by two 's ' lines: the profile
+    (family) and the target read, in that order.
     """
-    vocab = vocab or set()
-    vocab_stripped = {strip_aln_suffix(v) for v in vocab}
     hits = []
     pair_best = {}
     with open(path) as f:
@@ -471,34 +466,20 @@ def parse_dummer(path: str, vocab=None):
                 toks = lines[j].split()
                 if len(toks) < 2:
                     continue
-                s_lines.append((toks[1], toks))
+                s_lines.append(toks)
         if not s_lines:
             continue
         if len(s_lines) == 2:
-            (t1, _), (t2, _) = s_lines
-            s1, s2 = strip_aln_suffix(t1), strip_aln_suffix(t2)
-            if s1 in vocab_stripped and s2 not in vocab_stripped:
-                fam_tok, seq_tok = t1, t2
-            elif s2 in vocab_stripped and s1 not in vocab_stripped:
-                fam_tok, seq_tok = t2, t1
-            else:
-                fam_tok, seq_tok = t1, t2  # profile-first fallback
+            fam_toks, seq_toks = s_lines
+            fam = strip_aln_suffix(fam_toks[1])
+            try:
+                span = int(seq_toks[3])
+            except (IndexError, ValueError):
+                span = 0
+            add_hit(hits, pair_best, seq_toks[1], fam, e_val, score, span)
         else:
-            fam_tok = s_lines[0][0]
-            seq_tok = None
-        fam = strip_aln_suffix(fam_tok)
-        span = 0
-        if seq_tok is not None:
-            for tok, toks in s_lines:
-                if tok == seq_tok and len(toks) > 3:
-                    try:
-                        span = int(toks[3])
-                    except ValueError:
-                        span = 0
-                    break
-            add_hit(hits, pair_best, seq_tok, fam, e_val, score, span)
-        else:
-            add_hit(hits, pair_best, None, fam, e_val, score, span)
+            fam = strip_aln_suffix(s_lines[0][1])
+            add_hit(hits, pair_best, None, fam, e_val, score, 0)
     return hits, pair_best
 
 
